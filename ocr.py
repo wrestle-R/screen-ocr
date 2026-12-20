@@ -35,7 +35,11 @@ def engine():
     manifest=json.loads((HERE/'models.json').read_text())
     for entry in manifest.values():
         path=DATA/'models'/entry['file']
-        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=entry['sha256']:
+        if not path.is_file():
+            raise RuntimeError('OCR model missing or damaged. Run the documented OCR setup again.')
+        with path.open('rb') as model:
+            digest = hashlib.file_digest(model, 'sha256').hexdigest()
+        if digest != entry['sha256']:
             raise RuntimeError('OCR model missing or damaged. Run the documented OCR setup again.')
     def offline(*args,**kwargs):raise RuntimeError('A dependency attempted a download. Re-run OCR setup; captures run offline.')
     DownloadFile.run=staticmethod(offline)
