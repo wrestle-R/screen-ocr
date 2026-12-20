@@ -70,18 +70,20 @@ def engine():
 def prepare(image):
     import numpy as np
     import cv2
-    array=np.asarray(image.convert('RGB'))
+    array=np.asarray(image if image.mode == 'RGB' else image.convert('RGB'))
     gray=cv2.cvtColor(array,cv2.COLOR_RGB2GRAY)
     # Complement genuinely dark screenshots; preserve antialiasing and colours.
     dark=float(np.median(gray))<90 and 0.002<float(np.mean(gray>160))<0.45
-    if dark:array=255-array
-    return np.ascontiguousarray(array[:,:,::-1]),{'inverted_dark':dark}
+    bgr=cv2.cvtColor(array,cv2.COLOR_RGB2BGR)
+    if dark:cv2.bitwise_not(bgr,dst=bgr)
+    return bgr,{'inverted_dark':dark}
 
 
 def ink_edges(array,boxes):
     """Refine box padding for layout only; recognition pixels are never thresholded."""
     import numpy as np
     import cv2
+    if not boxes:return []
     gray=cv2.cvtColor(array,cv2.COLOR_BGR2GRAY)
     edges=[]
     for box in boxes:
