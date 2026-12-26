@@ -173,7 +173,12 @@ def main():
     parser.add_argument('--crop',nargs=4,type=int,metavar=('X','Y','WIDTH','HEIGHT'))
     parser.add_argument('--delete-input',action='store_true')
     output=parser.add_mutually_exclusive_group();output.add_argument('--stdout',action='store_true');output.add_argument('--json',action='store_true')
-    args=parser.parse_args();image=args.image;expected=None;temporary=None
+    args=parser.parse_args()
+    try:
+        os.nice(5)
+    except OSError:
+        pass  # Scheduling hints are optional.
+    image=args.image;expected=None;temporary=None
     pool = prepared = None
     try:
         if args.wait_for_image or args.select:
