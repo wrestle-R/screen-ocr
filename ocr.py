@@ -67,21 +67,34 @@ def engine():
     })
 
 
-def prepare(image):
+def prepare(image, crop=None):
     import numpy as np
     import cv2
-    array=np.asarray(image if image.mode == 'RGB' else image.convert('RGB'))
-    gray=cv2.cvtColor(array,cv2.COLOR_RGB2GRAY)
-    # Complement genuinely dark screenshots; preserve antialiasing and colours.
-    # Count in strips to keep every float32 histogram bin exact on large inputs.
+
+    x, y, width, height = crop or (0, 0, image.width, image.height)
+    if min(x, y) < 0 or min(width, height) <= 0 or x + width > image.width or y + height > image.height:
+        raise ValueError('Selected region is outside the screenshot')
+
+    # Keep only the final BGR buffer at selection size. Each tile also stays
+    # below 2**24 pixels so every float32 histogram bin is an exact count.
+    bgr = np.empty((height, width, 3), dtype=np.uint8)
     counts = np.zeros(256, dtype=np.int64)
-    for strip in np.array_split(gray, 2 if gray.size > 2**24 else 1, axis=int(gray.shape[1] > gray.shape[0])):
-        counts += cv2.calcHist([strip], [0], None, [256], [0, 256]).ravel().astype(np.int64)
-    middle = np.searchsorted(counts.cumsum(), [(gray.size + 1)//2, gray.size//2 + 1])
-    dark = bool(middle.sum() < 180 and 0.002 < counts[161:].sum()/gray.size < 0.45)
-    bgr=cv2.cvtColor(array,cv2.COLOR_RGB2BGR)
-    if dark:cv2.bitwise_not(bgr,dst=bgr)
-    return bgr,{'inverted_dark':dark}
+    for top in range(0, height, 128):
+        bottom = min(top + 128, height)
+        for left in range(0, width, 4096):
+            right = min(left + 4096, width)
+            tile = image.crop((x + left, y + top, x + right, y + bottom))
+            rgb = np.asarray(tile if tile.mode == 'RGB' else tile.convert('RGB'))
+            cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR, dst=bgr[top:bottom, left:right])
+            gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+            counts += cv2.calcHist([gray], [0], None, [256], [0, 256]).ravel().astype(np.int64)
+
+    size = width * height
+    middle = np.searchsorted(counts.cumsum(), [(size + 1)//2, size//2 + 1])
+    dark = bool(middle.sum() < 180 and 0.002 < counts[161:].sum()/size < 0.45)
+    if dark:
+        cv2.bitwise_not(bgr, dst=bgr)
+    return bgr, {'inverted_dark': dark}
 
 
 def ink_edges(array,boxes):
@@ -143,11 +156,7 @@ def extract(path,crop=None,prepared=None):
     started=time.perf_counter()
     with Image.open(path) as image:
         if image.width*image.height>25_000_000:raise ValueError('Screenshot exceeds the 25-megapixel safety limit. Select a smaller capture.')
-        if crop:
-            x,y,w,h=crop
-            if min(x,y)<0 or min(w,h)<=0 or x+w>image.width or y+h>image.height:raise ValueError('Selected region is outside the screenshot')
-            image=image.crop((x,y,x+w,y+h))
-        array,preprocessing=prepare(image)
+        array,preprocessing=prepare(image, crop)
     del image
     ocr=prepared.result() if prepared is not None else engine()
     ready=time.perf_counter()

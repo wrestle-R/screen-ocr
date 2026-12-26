@@ -20,4 +20,8 @@ if not os.path.isfile(python) or not os.path.isfile(helper):
             if capture.is_file() and not capture.is_symlink() and capture.stat().st_uid==os.getuid():capture.unlink()
         except (OSError,IndexError):pass
     raise SystemExit(1)
+# One inference per worker. Let glibc return large temporary tensors to
+# the OS between stages instead of growing its heap for later requests.
+os.environ.setdefault("MALLOC_MMAP_THRESHOLD_", "131072")
+os.environ.setdefault("MALLOC_ARENA_MAX", "2")
 os.execv(str(python),[str(python),str(helper),*sys.argv[1:]])
