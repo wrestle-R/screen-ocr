@@ -99,10 +99,20 @@ def ink_edges(array,boxes):
     return edges
 
 
-def preload():
+def preload(cancel=None):
+    if cancel is not None and cancel.wait(0.25):
+        return None
+    return load_models(cancel)
+
+
+def load_models(cancel=None):
     """Load the pinned runtime's lazy models during interactive selection."""
     ocr = engine()
+    if cancel is not None and cancel.is_set():
+        return None
     ocr._load_det_model()
+    if cancel is not None and cancel.is_set():
+        return None
     ocr._load_rec_model()
     return ocr
 
@@ -179,12 +189,14 @@ def main():
     except OSError:
         pass  # Scheduling hints are optional.
     image=args.image;expected=None;temporary=None
-    pool = prepared = None
+    pool = prepared = cancel = None
     try:
         if args.wait_for_image or args.select:
             from concurrent.futures import ThreadPoolExecutor
             pool = ThreadPoolExecutor(max_workers=1)
-            prepared = pool.submit(preload)
+            from threading import Event
+            cancel = Event()
+            prepared = pool.submit(preload, cancel)
         if args.wait_for_image:
             request = selection_request(sys.stdin)
             if request is None:
@@ -212,6 +224,7 @@ def main():
         return 1
     finally:
         if args.delete_input and image is not None:clean_input(image,expected)
+        if cancel is not None:cancel.set()
         if pool is not None:pool.shutdown(wait=True, cancel_futures=True)
         if temporary is not None:temporary.cleanup()
 
