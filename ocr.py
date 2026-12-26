@@ -73,7 +73,7 @@ def prepare(image):
     array=np.asarray(image if image.mode == 'RGB' else image.convert('RGB'))
     gray=cv2.cvtColor(array,cv2.COLOR_RGB2GRAY)
     # Complement genuinely dark screenshots; preserve antialiasing and colours.
-    dark=float(np.median(gray))<90 and 0.002<float(np.mean(gray>160))<0.45
+    dark=float(np.median(gray))<90 and 0.002<cv2.countNonZero(cv2.threshold(gray,160,255,cv2.THRESH_BINARY)[1])/gray.size<0.45
     bgr=cv2.cvtColor(array,cv2.COLOR_RGB2BGR)
     if dark:cv2.bitwise_not(bgr,dst=bgr)
     return bgr,{'inverted_dark':dark}
