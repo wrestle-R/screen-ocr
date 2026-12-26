@@ -141,6 +141,7 @@ def extract(path,crop=None,prepared=None):
             if min(x,y)<0 or min(w,h)<=0 or x+w>image.width or y+h>image.height:raise ValueError('Selected region is outside the screenshot')
             image=image.crop((x,y,x+w,y+h))
         array,preprocessing=prepare(image)
+    del image
     ocr=prepared.result() if prepared is not None else engine()
     ready=time.perf_counter()
     result=ocr(array,use_cls=False)
