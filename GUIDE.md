@@ -16,7 +16,7 @@ This is one of the synthetic screenshots used to test recognition. Screen OCR ru
 - Pinned Python dependencies and verified local model downloads. Captures run offline after setup; no hosted OCR service or API key.
 - Optional checked end-4 integration using the existing region selector and Super+Shift+X.
 
-The models load for each capture and the OCR process exits afterward. There is no OCR daemon. A normal Wayland clipboard-owner process can remain after copying.
+With `--select`, model loading starts while you draw the rectangle. Cancelling makes no clipboard change. The models load for each capture and the OCR process exits afterward. There is no OCR daemon. A normal Wayland clipboard-owner process can remain after copying.
 
 ## Setup
 

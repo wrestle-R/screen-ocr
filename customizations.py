@@ -31,6 +31,9 @@ def plan(root):
         changes.append((path,old,new))
     for item in sorted(json.loads((HERE/'integration.json').read_text()),key=lambda x:x['path']=='quickshell/ii/shell.qml'):
         path=destination(root,item['path']); old=path.read_bytes()
+        # Exact installed variants with the same OCR hook but independent
+        # shortcut customizations need no rewrite.
+        if hashlib.sha256(old).hexdigest() in item.get('installed_sha256', []): continue
         variants=[item,*item.get('variants',[])]
         if any(old==v['after'].encode() for v in variants): continue
         selected=next((v for v in variants if old in [v['before'].encode(),*[value.encode() for value in v.get('previous',[])]]),None)

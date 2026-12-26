@@ -99,7 +99,28 @@ def ink_edges(array,boxes):
     return edges
 
 
-def extract(path,crop=None):
+def preload():
+    """Load the pinned runtime's lazy models during interactive selection."""
+    ocr = engine()
+    ocr._load_det_model()
+    ocr._load_rec_model()
+    return ocr
+
+
+def selection_request(stream):
+    # The selector sends one line over a private pipe. EOF means cancellation.
+    line = stream.readline(65536)
+    if not line:
+        return None
+    request = json.loads(line)
+    if (not isinstance(request, list) or len(request) != 5 or
+            not isinstance(request[0], str) or not request[0] or
+            any(type(value) is not int for value in request[1:])):
+        raise ValueError("Invalid region selector request")
+    return Path(request[0]), request[1:]
+
+
+def extract(path,crop=None,prepared=None):
     from PIL import Image
     from layout import reconstruct
     started=time.perf_counter()
@@ -110,7 +131,7 @@ def extract(path,crop=None):
             if min(x,y)<0 or min(w,h)<=0 or x+w>image.width or y+h>image.height:raise ValueError('Selected region is outside the screenshot')
             image=image.crop((x,y,x+w,y+h))
         array,preprocessing=prepare(image)
-    ocr=engine()
+    ocr=prepared.result() if prepared is not None else engine()
     ready=time.perf_counter()
     result=ocr(array,use_cls=False)
     finished=time.perf_counter()
@@ -148,11 +169,22 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     source=parser.add_mutually_exclusive_group(required=True)
     source.add_argument('--image',type=Path);source.add_argument('--select',action='store_true')
+    source.add_argument('--wait-for-image', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--crop',nargs=4,type=int,metavar=('X','Y','WIDTH','HEIGHT'))
     parser.add_argument('--delete-input',action='store_true')
     output=parser.add_mutually_exclusive_group();output.add_argument('--stdout',action='store_true');output.add_argument('--json',action='store_true')
     args=parser.parse_args();image=args.image;expected=None;temporary=None
+    pool = prepared = None
     try:
+        if args.wait_for_image or args.select:
+            from concurrent.futures import ThreadPoolExecutor
+            pool = ThreadPoolExecutor(max_workers=1)
+            prepared = pool.submit(preload)
+        if args.wait_for_image:
+            request = selection_request(sys.stdin)
+            if request is None:
+                return 0
+            image, args.crop = request
         if image is not None:expected=identity(image)
         lockdir=Path(os.environ.get('XDG_RUNTIME_DIR',tempfile.gettempdir()))
         with (lockdir/f'rdp-screen-ocr-{os.getuid()}.lock').open('a') as guard:
@@ -162,7 +194,7 @@ def main():
                 capture=selected_capture()
                 if capture is None:return 0
                 temporary,image=capture
-            result=extract(image,args.crop)
+            result=extract(image,args.crop,prepared)
             if args.json:print(json.dumps(result,ensure_ascii=False));return 0
             if not result['text'].strip():raise RuntimeError('No readable English text found. Clipboard was left unchanged.')
             if args.stdout:sys.stdout.write(result['text']);return 0
@@ -174,7 +206,8 @@ def main():
         else:notify('OCR failed',str(exc))
         return 1
     finally:
-        if args.delete_input and args.image is not None:clean_input(args.image,expected)
+        if args.delete_input and image is not None:clean_input(image,expected)
+        if pool is not None:pool.shutdown(wait=True, cancel_futures=True)
         if temporary is not None:temporary.cleanup()
 
 if __name__=='__main__':
