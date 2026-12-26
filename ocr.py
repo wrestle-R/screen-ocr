@@ -73,7 +73,12 @@ def prepare(image):
     array=np.asarray(image if image.mode == 'RGB' else image.convert('RGB'))
     gray=cv2.cvtColor(array,cv2.COLOR_RGB2GRAY)
     # Complement genuinely dark screenshots; preserve antialiasing and colours.
-    dark=float(np.median(gray))<90 and 0.002<cv2.countNonZero(cv2.threshold(gray,160,255,cv2.THRESH_BINARY)[1])/gray.size<0.45
+    # Count in strips to keep every float32 histogram bin exact on large inputs.
+    counts = np.zeros(256, dtype=np.int64)
+    for strip in np.array_split(gray, 2 if gray.size > 2**24 else 1, axis=int(gray.shape[1] > gray.shape[0])):
+        counts += cv2.calcHist([strip], [0], None, [256], [0, 256]).ravel().astype(np.int64)
+    middle = np.searchsorted(counts.cumsum(), [(gray.size + 1)//2, gray.size//2 + 1])
+    dark = bool(middle.sum() < 180 and 0.002 < counts[161:].sum()/gray.size < 0.45)
     bgr=cv2.cvtColor(array,cv2.COLOR_RGB2BGR)
     if dark:cv2.bitwise_not(bgr,dst=bgr)
     return bgr,{'inverted_dark':dark}
