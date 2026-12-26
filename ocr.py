@@ -15,7 +15,7 @@ import tempfile
 import time
 
 # Bound native thread pools before importing NumPy/OpenCV/ONNX Runtime.
-for name,value in {'OMP_NUM_THREADS':'4','OPENBLAS_NUM_THREADS':'1','MKL_NUM_THREADS':'1','NUMEXPR_NUM_THREADS':'1'}.items():os.environ[name]=value
+for name,value in {'OMP_NUM_THREADS':'1','OPENBLAS_NUM_THREADS':'1','MKL_NUM_THREADS':'1','NUMEXPR_NUM_THREADS':'1'}.items():os.environ[name]=value
 HERE=Path(__file__).resolve().parent
 DATA=Path.home()/'.local/share/rdp-screen-ocr'
 
@@ -51,7 +51,7 @@ def engine():
         'Global.return_single_char_box':False,
         'Global.log_level':'critical',
         'Global.model_root_dir':str(DATA/'models'),
-        'EngineConfig.onnxruntime.intra_op_num_threads':4,
+        'EngineConfig.onnxruntime.intra_op_num_threads':1,
         'EngineConfig.onnxruntime.inter_op_num_threads':1,
         'EngineConfig.onnxruntime.use_cuda':False,
         'EngineConfig.onnxruntime.use_dml':False,
