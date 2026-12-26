@@ -177,7 +177,7 @@ def selected_capture():
     directory=tempfile.TemporaryDirectory(prefix='screen-ocr-',dir=os.environ.get('XDG_RUNTIME_DIR'))
     try:
         image=Path(directory.name)/'capture.png'
-        subprocess.run(['grim','-g',region.stdout.strip(),str(image)],check=True,capture_output=True,timeout=10)
+        subprocess.run(['grim','-l','0','-g',region.stdout.strip(),str(image)],check=True,capture_output=True,timeout=10)
         return directory,image
     except BaseException:
         directory.cleanup();raise
