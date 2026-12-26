@@ -104,8 +104,10 @@ def ink_edges(array,boxes):
     return edges
 
 
-def preload(cancel=None):
-    if cancel is not None and cancel.wait(0.25):
+def preload(cancel=None, ready=None):
+    if ready is not None:
+        ready.wait(0.25)
+    if cancel is not None and cancel.is_set():
         return None
     return load_models(cancel)
 
@@ -202,12 +204,14 @@ def main():
             pool = ThreadPoolExecutor(max_workers=1)
             from threading import Event
             cancel = Event()
-            prepared = pool.submit(preload, cancel)
+            ready = Event()
+            prepared = pool.submit(preload, cancel, ready)
         if args.wait_for_image:
             request = selection_request(sys.stdin)
             if request is None:
                 return 0
             image, args.crop = request
+            ready.set()
         if image is not None:expected=identity(image)
         lockdir=Path(os.environ.get('XDG_RUNTIME_DIR',tempfile.gettempdir()))
         with (lockdir/f'rdp-screen-ocr-{os.getuid()}.lock').open('a') as guard:
@@ -217,6 +221,7 @@ def main():
                 capture=selected_capture()
                 if capture is None:return 0
                 temporary,image=capture
+                ready.set()
             result=extract(image,args.crop,prepared)
             if args.json:print(json.dumps(result,ensure_ascii=False));return 0
             if not result['text'].strip():raise RuntimeError('No readable English text found. Clipboard was left unchanged.')
@@ -230,7 +235,9 @@ def main():
         return 1
     finally:
         if args.delete_input and image is not None:clean_input(image,expected)
-        if cancel is not None:cancel.set()
+        if cancel is not None:
+            cancel.set()
+            ready.set()
         if pool is not None:pool.shutdown(wait=True, cancel_futures=True)
         if temporary is not None:temporary.cleanup()
 
